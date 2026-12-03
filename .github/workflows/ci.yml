@@ -40,13 +40,16 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set short commit SHA
+        id: commit
+        run: echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
           context: .
           push: true
           tags: ghcr.io/${{ github.repository }}:latest
           build-args: |
-            COMMIT=${{ github.sha }}
+            COMMIT=${{ steps.commit.outputs.short_sha }}
             BUILT_AT=${{ github.event.repository.updated_at }}
 
   publish-release:
@@ -63,11 +66,14 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set short commit SHA
+        id: commit
+        run: echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
           context: .
           push: true
           tags: ghcr.io/${{ github.repository }}:${{ github.ref_name }}
           build-args: |
-            COMMIT=${{ github.sha }}
+            COMMIT=${{ steps.commit.outputs.short_sha }}
             BUILT_AT=${{ github.event.repository.updated_at }}
