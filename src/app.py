@@ -5,7 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP, localcontext
 
 from flask import Flask, jsonify, request
 
-APP_NAME = "map-project"
+APP_NAME = "Procesor CSV"
 APP_VERSION = "0.1.0"
 MAX_DATASET_ROWS = 750
 AGGREGATE_OPERATIONS = {"sum", "avg", "min", "max", "count"}
