@@ -1,4 +1,5 @@
 .git
+.env
 .github
 .gitignore
 README.md
