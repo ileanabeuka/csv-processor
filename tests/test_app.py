@@ -1,14 +1,143 @@
-import pytest
+from io import BytesIO
 
-from src.app import APP_NAME, app, store
+import pytest
+from botocore.exceptions import ClientError
+
+import src.app as app_module
+from src.app import APP_NAME, R2Storage, StorageError, Store, app, store
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
     app.config["TESTING"] = True
+    monkeypatch.setattr(store, "_storage", None)
     store.reset()
     with app.test_client() as test_client:
         yield test_client
+
+
+class FakeS3Client:
+    def __init__(self):
+        self.objects = {}
+
+    def get_object(self, Bucket, Key):
+        try:
+            body = self.objects[(Bucket, Key)]
+        except KeyError as error:
+            raise ClientError(
+                {"Error": {"Code": "NoSuchKey", "Message": "Object not found"}},
+                "GetObject",
+            ) from error
+        return {"Body": BytesIO(body)}
+
+    def put_object(self, Bucket, Key, Body, ContentType):
+        self.objects[(Bucket, Key)] = Body
+
+
+def test_r2_storage_uses_the_configured_environment(monkeypatch):
+    settings = {
+        "S3_ENDPOINT": "https://account.r2.cloudflarestorage.com",
+        "S3_BUCKET": "test-bucket",
+        "S3_ACCESS_KEY": "access-key",
+        "S3_SECRET_KEY": "secret-key",
+    }
+    for name, value in settings.items():
+        monkeypatch.setenv(name, value)
+
+    client_options = {}
+
+    def create_client(service_name, **kwargs):
+        client_options["service_name"] = service_name
+        client_options.update(kwargs)
+        return FakeS3Client()
+
+    monkeypatch.setattr(app_module.boto3, "client", create_client)
+    storage = R2Storage.from_environment()
+
+    assert storage.bucket == "test-bucket"
+    assert client_options == {
+        "service_name": "s3",
+        "endpoint_url": "https://account.r2.cloudflarestorage.com",
+        "aws_access_key_id": "access-key",
+        "aws_secret_access_key": "secret-key",
+        "region_name": "auto",
+    }
+
+
+def test_r2_storage_rejects_partial_environment_configuration(monkeypatch):
+    for name in ("S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("S3_ENDPOINT", "https://account.r2.cloudflarestorage.com")
+
+    with pytest.raises(RuntimeError, match="S3_BUCKET"):
+        R2Storage.from_environment()
+
+
+def test_dataset_created_by_api_is_restored_from_r2(client, monkeypatch):
+    storage = R2Storage(FakeS3Client(), "test-bucket")
+    monkeypatch.setattr(app_module, "store", Store(storage=storage))
+
+    created = client.post(
+        "/datasets",
+        json={"name": "people", "content": "name,age\nAna,20"},
+    )
+
+    assert created.status_code == 201
+    dataset_id = created.get_json()["id"]
+    restored_store = Store(storage=storage)
+    assert restored_store.datasets[dataset_id] == {
+        "id": dataset_id,
+        "name": "people",
+        "columns": ["name", "age"],
+        "rows": [{"name": "Ana", "age": "20"}],
+    }
+    assert restored_store.next_id == dataset_id + 1
+
+
+def test_r2_store_persists_delete_and_reset():
+    storage = R2Storage(FakeS3Client(), "test-bucket")
+    first_store = Store(storage=storage)
+    first_store.add_dataset(
+        {
+            "id": 1,
+            "name": "temporary",
+            "columns": ["value"],
+            "rows": [{"value": "one"}],
+        }
+    )
+
+    first_store.delete_dataset(1)
+    after_delete = Store(storage=storage)
+    assert after_delete.datasets == {}
+    assert after_delete.next_id == 2
+
+    after_delete.reset()
+    after_reset = Store(storage=storage)
+    assert after_reset.datasets == {}
+    assert after_reset.next_id == 1
+
+
+def test_create_dataset_returns_service_unavailable_if_r2_save_fails(
+    client, monkeypatch
+):
+    class FailingStorage:
+        def save(self, _state):
+            raise StorageError("write failed")
+
+    monkeypatch.setattr(store, "_storage", FailingStorage())
+
+    response = client.post(
+        "/datasets",
+        json={"name": "people", "content": "name\nAna"},
+    )
+
+    assert response.status_code == 503
+    assert response.get_json() == {
+        "error": "storage",
+        "message": "persistent storage is unavailable",
+    }
+    assert store.next_id == 1
+    assert store.datasets == {}
 
 
 def test_health_returns_ok(client):

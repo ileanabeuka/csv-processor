@@ -1,8 +1,11 @@
+import json
 import math
 import os
 import time
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 
+import boto3
+from botocore.exceptions import BotoCoreError, ClientError
 from flask import Flask, jsonify, request
 
 APP_NAME = "Procesor CSV"
@@ -16,22 +19,164 @@ STARTED_AT = time.monotonic()
 app = Flask(__name__)
 
 
+class StorageError(Exception):
+    """Raised when persisted application state cannot be read or written."""
+
+
+class R2Storage:
+    OBJECT_KEY = "state.json"
+
+    def __init__(self, client, bucket):
+        self.client = client
+        self.bucket = bucket
+
+    @classmethod
+    def from_environment(cls):
+        settings = {
+            "S3_ENDPOINT": os.getenv("S3_ENDPOINT", "").strip(),
+            "S3_BUCKET": os.getenv("S3_BUCKET", "").strip(),
+            "S3_ACCESS_KEY": os.getenv("S3_ACCESS_KEY", "").strip(),
+            "S3_SECRET_KEY": os.getenv("S3_SECRET_KEY", "").strip(),
+        }
+        if not any(settings.values()):
+            return None
+
+        missing = [name for name, value in settings.items() if not value]
+        if missing:
+            raise RuntimeError(
+                "Missing required R2 environment variables: " + ", ".join(missing)
+            )
+
+        client = boto3.client(
+            "s3",
+            endpoint_url=settings["S3_ENDPOINT"],
+            aws_access_key_id=settings["S3_ACCESS_KEY"],
+            aws_secret_access_key=settings["S3_SECRET_KEY"],
+            region_name="auto",
+        )
+        return cls(client, settings["S3_BUCKET"])
+
+    def load(self):
+        try:
+            response = self.client.get_object(
+                Bucket=self.bucket,
+                Key=self.OBJECT_KEY,
+            )
+        except ClientError as error:
+            code = error.response.get("Error", {}).get("Code")
+            if code == "NoSuchKey":
+                return None
+            raise StorageError("Could not read application state from R2") from error
+        except BotoCoreError as error:
+            raise StorageError("Could not read application state from R2") from error
+
+        body = response.get("Body")
+        if body is None:
+            raise StorageError("R2 returned an empty application state object")
+        try:
+            state = json.loads(body.read())
+        except (json.JSONDecodeError, UnicodeDecodeError, TypeError) as error:
+            raise StorageError("Application state in R2 is not valid JSON") from error
+        finally:
+            body.close()
+
+        return state
+
+    def save(self, state):
+        try:
+            body = json.dumps(state, ensure_ascii=False).encode("utf-8")
+            self.client.put_object(
+                Bucket=self.bucket,
+                Key=self.OBJECT_KEY,
+                Body=body,
+                ContentType="application/json",
+            )
+        except (BotoCoreError, ClientError, TypeError, ValueError) as error:
+            raise StorageError("Could not save application state to R2") from error
+
+
 class Store:
-    """Holds the application data in memory.
-
-    Everything is lost when the container restarts.
-    Add your theme's structures here.
-    """
-
-    def __init__(self) -> None:
-        self.reset()
-
-    def reset(self) -> None:
+    def __init__(self, storage=None):
+        self._storage = storage
         self.next_id = 1
         self.datasets = {}
+        if self._storage is not None:
+            state = self._storage.load()
+            if state is not None:
+                self._restore(state)
+
+    def reset(self) -> None:
+        self._save_and_replace(1, {})
+
+    def add_dataset(self, dataset):
+        if dataset["id"] != self.next_id:
+            raise ValueError("dataset id does not match the next available id")
+        datasets = dict(self.datasets)
+        datasets[dataset["id"]] = dataset
+        self._save_and_replace(self.next_id + 1, datasets)
+
+    def delete_dataset(self, dataset_id):
+        datasets = dict(self.datasets)
+        del datasets[dataset_id]
+        self._save_and_replace(self.next_id, datasets)
+
+    def _save_and_replace(self, next_id, datasets):
+        if self._storage is not None:
+            self._storage.save({"next_id": next_id, "datasets": datasets})
+        self.next_id = next_id
+        self.datasets = datasets
+
+    def _restore(self, state):
+        if not isinstance(state, dict):
+            raise StorageError("Application state in R2 has an invalid structure")
+
+        next_id = state.get("next_id")
+        datasets = state.get("datasets")
+        if type(next_id) is not int or next_id < 1 or not isinstance(datasets, dict):
+            raise StorageError("Application state in R2 has an invalid structure")
+
+        restored_datasets = {}
+        for raw_id, dataset in datasets.items():
+            try:
+                dataset_id = int(raw_id)
+            except (TypeError, ValueError) as error:
+                raise StorageError("Application state in R2 has an invalid dataset id") from error
+
+            if (
+                dataset_id < 1
+                or not isinstance(dataset, dict)
+                or dataset.get("id") != dataset_id
+                or not isinstance(dataset.get("name"), str)
+                or not isinstance(dataset.get("columns"), list)
+                or not all(isinstance(column, str) for column in dataset["columns"])
+                or not isinstance(dataset.get("rows"), list)
+                or not all(
+                    isinstance(row, dict)
+                    and all(
+                        isinstance(column, str) and isinstance(value, str)
+                        for column, value in row.items()
+                    )
+                    for row in dataset["rows"]
+                )
+            ):
+                raise StorageError("Application state in R2 has an invalid dataset")
+            restored_datasets[dataset_id] = dataset
+
+        if restored_datasets and next_id <= max(restored_datasets):
+            raise StorageError("Application state in R2 has an invalid next id")
+        self.next_id = next_id
+        self.datasets = restored_datasets
 
 
-store = Store()
+store = Store(storage=R2Storage.from_environment())
+
+
+def storage_unavailable_response():
+    app.logger.exception("Failed to persist application state in R2")
+    return jsonify(
+        error="storage",
+        message="persistent storage is unavailable",
+    ), 503
 
 
 def numeric_value(value):
@@ -162,7 +307,10 @@ def version():
 
 @app.post("/reset")
 def reset():
-    store.reset()
+    try:
+        store.reset()
+    except StorageError:
+        return storage_unavailable_response()
     return "", 204
 
 
@@ -206,13 +354,17 @@ def create_dataset():
         ), 409
 
     dataset_id = store.next_id
-    store.next_id += 1
-    store.datasets[dataset_id] = {
-        "id": dataset_id,
-        "name": name.strip(),
-        "columns": headers,
-        "rows": rows,
-    }
+    try:
+        store.add_dataset(
+            {
+                "id": dataset_id,
+                "name": name.strip(),
+                "columns": headers,
+                "rows": rows,
+            }
+        )
+    except StorageError:
+        return storage_unavailable_response()
     return jsonify(id=dataset_id, name=name.strip()), 201
 
 
@@ -280,7 +432,10 @@ def delete_dataset(dataset_id):
     if error:
         return error
 
-    del store.datasets[dataset_id]
+    try:
+        store.delete_dataset(dataset_id)
+    except StorageError:
+        return storage_unavailable_response()
     return "", 204
 
 
