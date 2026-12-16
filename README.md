@@ -14,7 +14,7 @@ Proiect individual la disciplina Metode avansate de programare, anul universitar
 
 ## Descriere
 
-Aplicația este un serviciu web care primește tabele în format CSV simplu, cu antet pe primul rând și câmpuri separate prin virgule. Aplicația păstrează tabelele în memoria procesului și permite interogarea lor cât timp rulează; datele se pierd la repornire. Serviciul deduce automat dacă o coloană conține numere finite sau text, oferind funcții de filtrare, sortare și calculare de agregări (`sum`, `avg`, `min`, `max`, `count`).
+Aplicația este un serviciu web care primește tabele în format CSV simplu, cu antet pe primul rând și câmpuri separate prin virgule. Fără configurarea R2, aplicația păstrează tabelele în memoria procesului, iar datele se pierd la repornire. Când sunt configurate variabilele R2, starea aplicației este salvată în Cloudflare R2 și reîncărcată la pornire. Serviciul deduce automat dacă o coloană conține numere finite sau text, oferind funcții de filtrare, sortare și calculare de agregări (`sum`, `avg`, `min`, `max`, `count`).
 
 ## Tehnologii
 
@@ -46,6 +46,14 @@ docker run -d -p 8080:8080 --name csv-processor ghcr.io/ileanabeuka/csv-processo
 docker build -t map-proiect .
 docker run -d -p 8080:8080 map-proiect
 ```
+
+Pentru persistență în Cloudflare R2, completează local fișierul `.env` cu `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY` și `S3_SECRET_KEY`, apoi pornește containerul cu:
+
+```
+docker run -d -p 8080:8080 --name csv-processor --env-file .env map-proiect
+```
+
+Fișierul `.env` nu trebuie comis în repository. Dacă este configurată doar o parte dintre variabilele R2, aplicația nu pornește; erorile de stocare în timpul unei operații de scriere produc răspuns HTTP 503.
 
 Aplicatia asculta pe portul 8080. Verificati:
 
