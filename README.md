@@ -47,13 +47,19 @@ docker build -t map-proiect .
 docker run -d -p 8080:8080 map-proiect
 ```
 
-Pentru persistență în Cloudflare R2, completează local fișierul `.env` cu `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY` și `S3_SECRET_KEY`, apoi pornește containerul cu:
+Pentru persistență în Cloudflare R2, completează local fișierul .env cu `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY` și `S3_SECRET_KEY`.
+
+Pentru ruta administrativă `/admin/stats`, completează local fișierul .env cu `ADMIN_USER` și `ADMIN_PASSWORD`. 
+
+Pornește containerul cu:
 
 ```
 docker run -d -p 8080:8080 --name csv-processor --env-file .env map-proiect
 ```
 
 Fișierul `.env` nu trebuie comis în repository. Dacă este configurată doar o parte dintre variabilele R2, aplicația nu pornește; erorile de stocare în timpul unei operații de scriere produc răspuns HTTP 503.
+
+Ruta `/admin/stats` folosește autentificare HTTP Basic. 
 
 Aplicatia asculta pe portul 8080. Verificati:
 
@@ -86,6 +92,7 @@ Raportul HTML se deschide din `coverage/htmlcov/index.html`.
 | `/datasets/{id}/rows` | GET | Parametri optionali: filter (forma column:value), sort (nume de coloana), dir (asc/desc, implicit asc) |
 | `/datasets/{id}/aggregate` | GET | Parametri obligatorii column si op, unde op este sum, avg, min, max sau count. Intoarce `{"column", "op", "value"}` |
 | `/datasets/{id}` | DELETE | Sterge setul de date |
+| `/admin/stats` | GET | Statistici globale; necesită autentificare HTTP Basic din `ADMIN_USER` și `ADMIN_PASSWORD` |
 
 ## Decizii de implementare
 
@@ -195,4 +202,28 @@ curl.exe -i -X DELETE http://localhost:8080/datasets/1
 curl.exe -i http://localhost:8080/datasets/1/columns
 ```
 
-Opriți și ștergeți containerul după terminarea testelor.
+
+### Exemple comenzi de testare manuală – Extensia 2: ruta protejată
+
+Pentru rularea următoarelor comenzi, înlocuiți `utilizator-configurat` și `parola-configurata` cu valorile din variabilele `ADMIN_USER` și `ADMIN_PASSWORD`.
+
+1. accesarea statisticilor fără credențiale — 401 și eroare `unauthorized`
+
+```
+curl.exe -i http://localhost:8080/admin/stats
+```
+
+2. accesarea statisticilor cu parola greșită — 401 și eroare `unauthorized`
+
+```
+curl.exe -i -u "utilizator-configurat:parola-gresita" http://localhost:8080/admin/stats
+```
+
+3. accesarea statisticilor cu credențiale valide — 200
+
+```
+curl.exe -i -u "utilizator-configurat:parola-configurata" http://localhost:8080/admin/stats
+```
+
+
+**Opriți și ștergeți containerul după terminarea testelor.**

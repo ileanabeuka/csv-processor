@@ -1,3 +1,4 @@
+import base64
 from io import BytesIO
 
 import pytest
@@ -155,6 +156,79 @@ def test_version_reads_environment(client, monkeypatch):
     assert body["app"] == APP_NAME
     assert body["version"]
     assert body["built_at"]
+
+
+def test_admin_stats_requires_credentials(client, monkeypatch):
+    monkeypatch.setenv("ADMIN_USER", "admin")
+    monkeypatch.setenv("ADMIN_PASSWORD", "correct-password")
+
+    response = client.get("/admin/stats")
+
+    assert response.status_code == 401
+    assert response.get_json() == {
+        "error": "unauthorized",
+        "message": "valid credentials are required",
+    }
+
+
+def test_admin_stats_rejects_wrong_credentials(client, monkeypatch):
+    monkeypatch.setenv("ADMIN_USER", "admin")
+    monkeypatch.setenv("ADMIN_PASSWORD", "correct-password")
+    credentials = base64.b64encode(b"admin:wrong-password").decode("ascii")
+
+    response = client.get(
+        "/admin/stats",
+        headers={"Authorization": f"Basic {credentials}"},
+    )
+
+    assert response.status_code == 401
+    assert response.get_json() == {
+        "error": "unauthorized",
+        "message": "valid credentials are required",
+    }
+
+
+def test_admin_stats_rejects_credentials_when_environment_is_unset(
+    client, monkeypatch
+):
+    monkeypatch.delenv("ADMIN_USER", raising=False)
+    monkeypatch.delenv("ADMIN_PASSWORD", raising=False)
+    credentials = base64.b64encode(b"admin:password").decode("ascii")
+
+    response = client.get(
+        "/admin/stats",
+        headers={"Authorization": f"Basic {credentials}"},
+    )
+
+    assert response.status_code == 401
+    assert response.get_json() == {
+        "error": "unauthorized",
+        "message": "valid credentials are required",
+    }
+
+
+def test_admin_stats_returns_global_statistics_with_valid_credentials(
+    client, monkeypatch
+):
+    monkeypatch.setenv("ADMIN_USER", "admin")
+    monkeypatch.setenv("ADMIN_PASSWORD", "correct-password")
+    client.post(
+        "/datasets",
+        json={"name": "people", "content": "name\nAna\nIon"},
+    )
+    client.post(
+        "/datasets",
+        json={"name": "empty", "content": "value"},
+    )
+    credentials = base64.b64encode(b"admin:correct-password").decode("ascii")
+
+    response = client.get(
+        "/admin/stats",
+        headers={"Authorization": f"Basic {credentials}"},
+    )
+
+    assert response.status_code == 200
+    assert response.get_json() == {"datasets": 2, "columns": 2, "rows": 2}
 
 
 def test_reset_returns_no_content(client):

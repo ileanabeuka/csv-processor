@@ -1,3 +1,4 @@
+import hmac
 import json
 import math
 import os
@@ -179,6 +180,29 @@ def storage_unavailable_response():
     ), 503
 
 
+def admin_credentials_valid():
+    expected_user = os.getenv("ADMIN_USER")
+    expected_password = os.getenv("ADMIN_PASSWORD")
+    authorization = request.authorization
+    if (
+        not expected_user
+        or not expected_password
+        or authorization is None
+        or authorization.type.lower() != "basic"
+    ):
+        return False
+
+    supplied_user = authorization.username or ""
+    supplied_password = authorization.password or ""
+    user_matches = hmac.compare_digest(
+        supplied_user.encode("utf-8"), expected_user.encode("utf-8")
+    )
+    password_matches = hmac.compare_digest(
+        supplied_password.encode("utf-8"), expected_password.encode("utf-8")
+    )
+    return user_matches and password_matches
+
+
 def numeric_value(value):
     try:
         number = float(value)
@@ -302,6 +326,22 @@ def version():
         version=APP_VERSION,
         commit=os.getenv("APP_COMMIT", "dev"),
         built_at=os.getenv("APP_BUILT_AT", "unknown"),
+    )
+
+
+@app.get("/admin/stats")
+def admin_stats():
+    if not admin_credentials_valid():
+        return jsonify(
+            error="unauthorized",
+            message="valid credentials are required",
+        ), 401, {"WWW-Authenticate": 'Basic realm="admin"'}
+
+    datasets = list(store.datasets.values())
+    return jsonify(
+        datasets=len(datasets),
+        columns=sum(len(dataset["columns"]) for dataset in datasets),
+        rows=sum(len(dataset["rows"]) for dataset in datasets),
     )
 
 
