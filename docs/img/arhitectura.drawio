@@ -1,0 +1,74 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Page-1" id="xEyQdDsMvsnHw9ZdGEsr">
+    <mxGraphModel dx="1414" dy="743" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="1169" math="0" shadow="0" adaptiveColors="auto">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="docker" parent="1" style="swimlane;startSize=24;fillColor=#dae8fc;strokeColor=#6c8ebf;html=1;" value="Docker Container" vertex="1">
+          <mxGeometry height="310" width="415" x="782" y="364" as="geometry" />
+        </mxCell>
+        <mxCell id="gunicorn" parent="docker" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#6c8ebf;" value="Gunicorn&lt;br&gt;(port 8080)" vertex="1">
+          <mxGeometry height="60" width="140" x="30" y="61" as="geometry" />
+        </mxCell>
+        <mxCell id="flask" parent="docker" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#6c8ebf;" value="Flask&lt;br&gt;src/app.py&lt;br&gt;/admin/stats (HTTP Basic)" vertex="1">
+          <mxGeometry height="60" width="153" x="234" y="61" as="geometry" />
+        </mxCell>
+        <mxCell id="store" parent="docker" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" value="&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;Store&lt;br&gt;(în memorie)" vertex="1">
+          <mxGeometry height="80" width="140" x="241" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" edge="1" parent="docker" source="gunicorn" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=classic;" target="flask" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" edge="1" parent="docker" source="flask" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=classic;startArrow=classic;startFill=1;" target="store" value="&lt;font style=&quot;font-size: 12px;&quot;&gt;date&lt;/font&gt;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="actions" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#9673a6;" value="GitHub Actions&#xa;(testare)" vertex="1">
+          <mxGeometry height="60" width="140" x="245" y="590" as="geometry" />
+        </mxCell>
+        <mxCell id="ghcr" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#9673a6;" value="GHCR&lt;br&gt;(imagine Docker)" vertex="1">
+          <mxGeometry height="60" width="140" x="517" y="590" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" edge="1" parent="1" source="client" style="rounded=0;html=1;endArrow=classic;edgeStyle=orthogonalEdgeStyle;curved=0;entryX=0;entryY=0.25;entryDx=0;entryDy=0;" target="gunicorn" value="&lt;font style=&quot;font-size: 12px;&quot;&gt;HTTP&lt;/font&gt;">
+          <mxGeometry relative="1" x="-0.3286" y="10" as="geometry">
+            <mxPoint as="offset" />
+            <mxPoint x="812" y="519" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e5" edge="1" parent="1" source="store" style="rounded=1;html=1;endArrow=classic;dashed=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;startArrow=classic;startFill=1;" target="WRiqNa8FAvAsUmVwpMRb-5" value="&lt;font style=&quot;font-size: 12px;&quot;&gt;citire/salvare&lt;/font&gt;">
+          <mxGeometry relative="1" x="0.0959" y="8" as="geometry">
+            <mxPoint as="offset" />
+            <mxPoint x="1302" y="608" as="sourcePoint" />
+            <mxPoint x="1306" y="604" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" edge="1" parent="1" source="actions" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=classic;" target="ghcr" value="&lt;font style=&quot;font-size: 12px;&quot;&gt;publică imagine&lt;/font&gt;">
+          <mxGeometry relative="1" x="-0.0909" y="10" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="1aG2OhoJzXWrMrNCiXfB-5" parent="1" style="swimlane;startSize=24;fillColor=#E6D0DE;strokeColor=#6c8ebf;html=1;" value="CI/CD Pipeline (Build and Deploy)" vertex="1">
+          <mxGeometry height="133" width="458" x="222" y="541" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" edge="1" parent="1" source="ghcr" style="rounded=0;html=1;endArrow=classic;entryX=0;entryY=0.75;entryDx=0;entryDy=0;edgeStyle=orthogonalEdgeStyle;curved=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;" target="docker" value="&lt;font style=&quot;font-size: 12px;&quot;&gt;pull/deploy&lt;/font&gt;">
+          <mxGeometry relative="1" x="0.3432" y="-12" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="698.9" y="620" />
+              <mxPoint x="698.9" y="596.5" />
+            </Array>
+            <mxPoint x="1273" y="590" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="WRiqNa8FAvAsUmVwpMRb-2" parent="1" style="swimlane;startSize=24;fillColor=#FFF4C3;strokeColor=#6c8ebf;html=1;" value="Client" vertex="1">
+          <mxGeometry height="133" width="196" x="222" y="364" as="geometry" />
+        </mxCell>
+        <mxCell id="client" parent="WRiqNa8FAvAsUmVwpMRb-2" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#d6b656;" value="Client HTTP&lt;br&gt;&lt;div&gt;&lt;span style=&quot;background-color: transparent;&quot;&gt;(încărcare CSV, coloane,&lt;/span&gt;&lt;/div&gt;&lt;div&gt;filtrare, sortare,&lt;/div&gt;&lt;div&gt;agregări, ștergere)&lt;/div&gt;" vertex="1">
+          <mxGeometry height="82" width="140" x="28" y="35" as="geometry" />
+        </mxCell>
+        <mxCell id="WRiqNa8FAvAsUmVwpMRb-5" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=default;strokeColor=#82b366;" value="&lt;br&gt;&lt;div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;Cloudflare R2&lt;br&gt;(state.json)&lt;/div&gt;" vertex="1">
+          <mxGeometry height="80" width="140" x="1309" y="564" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
